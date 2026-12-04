@@ -8,7 +8,7 @@ import toast, { Toaster } from 'react-hot-toast';
 export default function Contact() {
     const [pageInfo, setPageInfo] = useState({ email: '', contact: '', address: '' });
     const [tripTypes, setTripTypes] = useState([]);
-    const [budgets] = useState(['Under ₹ 5,000', '₹ 5,000 - ₹ 10,000', '₹ 10,000+']);
+    const [budget, setbudget] = useState([]);
     const [loading, setLoading] = useState(true);
     const [formData, setFormData] = useState({
         fullName: '',
@@ -74,9 +74,10 @@ export default function Contact() {
 
         const loadData = async () => {
             try {
-                const [infoRes, tripTypeRes] = await Promise.allSettled([
+                const [infoRes, tripTypeRes, budgetRes] = await Promise.allSettled([
                     axios.get('/api/info', { signal }),
                     axios.get('/api/tripTypes', { signal }),
+                    axios.get('/api/budget', { signal }),
                 ]);
 
                 if (infoRes.status === 'fulfilled') {
@@ -99,6 +100,15 @@ export default function Contact() {
                     }
                 } else if (!axios.isCancel(tripTypeRes.reason)) {
                     console.error('Failed to load trip types:', tripTypeRes.reason);
+                }
+
+                if (budgetRes.status === 'fulfilled') {
+                    const data = budgetRes.value.data;
+                    if (Array.isArray(data)) {
+                        setbudget(data.map((b) => b.amount).filter(Boolean));
+                    }
+                } else if (!axios.isCancel(budgetRes.reason)) {
+                    console.error('Failed to load budget:', budgetRes.reason);
                 }
             } finally {
                 if (!signal.aborted) setLoading(false);
@@ -149,7 +159,7 @@ export default function Contact() {
                             <p className="mt-4 text-white/70">
                                 Prefer to talk it through?
                             </p>
-                            <button className="mt-4 px-5 py-2.5 rounded-full bg-white/10 text-white text-sm hover:bg-white/20 transition-colors">
+                            <button className="mt-4 px-5 py-2.5 rounded-full bg-white/10 text-white text-sm hover:bg-white/20 transition-colors cursor-pointer">
                                 Book a free call
                             </button>
                         </div>
@@ -170,7 +180,7 @@ export default function Contact() {
                                                 tripType: type,
                                             }))
                                         }
-                                        className={`px-3 py-1.5 rounded-full text-sm border transition-colors ${formData.tripType === type
+                                        className={`px-3 py-1.5 rounded-full text-sm border cursor-pointer transition-colors ${formData.tripType === type
                                             ? 'bg-white text-black border-white'
                                             : 'border-white/20 text-white/70 hover:border-white/40'
                                             }`}
@@ -184,22 +194,22 @@ export default function Contact() {
                         <div>
                             <p className="text-sm text-white/70 mb-2">Budget</p>
                             <div className="flex flex-wrap gap-2">
-                                {budgets.map((b) => (
+                                {budget.map((amount) => (
                                     <button
-                                        key={b}
+                                        key={amount}
                                         type="button"
                                         onClick={() =>
                                             setFormData((prev) => ({
                                                 ...prev,
-                                                budget: b,
+                                                budget: amount,
                                             }))
                                         }
-                                        className={`px-3 py-1.5 rounded-full text-sm border transition-colors ${formData.budget === b
+                                        className={`px-3 py-1.5 rounded-full text-sm border cursor-pointer transition-colors ${formData.budget === amount
                                             ? 'bg-white text-black border-white'
                                             : 'border-white/20 text-white/70 hover:border-white/40'
                                             }`}
                                     >
-                                        {b}
+                                        {amount}
                                     </button>
                                 ))}
                             </div>
@@ -207,7 +217,7 @@ export default function Contact() {
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div>
-                                <label className="text-sm text-white/70">Full name*</label>
+                                <label className="capitalize text-sm text-white/70">Full name*</label>
                                 <input
                                     type="text"
                                     name="fullName"
@@ -243,7 +253,7 @@ export default function Contact() {
                                 />
                             </div>
                             <div>
-                                <label className="text-sm text-white/70">No of travelers?*</label>
+                                <label className="capitalize text-sm text-white/70">No of travelers?*</label>
                                 <input
                                     type="number"
                                     name="travelers"
@@ -269,7 +279,7 @@ export default function Contact() {
                         <button
                             type="submit"
                             disabled={submitting}
-                            className="mt-2 w-full py-3.5 rounded-full bg-white text-black font-medium hover:bg-white/90 transition-colors cursor-pointer"
+                            className="capitalize mt-2 w-full py-3.5 rounded-full bg-white text-black font-medium hover:bg-white/90 transition-colors cursor-pointer"
                         >
                             {submitting ? 'Sending...' : 'Send inquiry'}
                         </button>

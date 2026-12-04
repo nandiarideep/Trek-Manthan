@@ -7,6 +7,7 @@ import RotatingText from "@/components/RotatingText";
 const Page = () => {
     const [pageInfo, setPageInfo] = useState({ tagline: '', secondTagline: '', videoFile: '' });
     const [cities, setCities] = useState([]);
+    const [videoReady, setVideoReady] = useState(false);
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
@@ -51,30 +52,31 @@ const Page = () => {
         return () => controller.abort();
     }, []);
 
+    useEffect(() => setVideoReady(false), [pageInfo.videoFile]);
+
     return (
         <main className="antialiased w-full">
             {/* Background Video */}
-            <video
-                key={pageInfo.videoFile || 'fallback-video'}
-                autoPlay
-                loop
-                muted
-                playsInline
-                preload="none"
-                poster="/images/fallback.jpg"
-                className="absolute top-0 left-0 w-full h-full object-cover z-0"
-            >
-                {pageInfo.videoFile ? (
+            {!loading && (
+                <video
+                    key={pageInfo.videoFile || 'fallback-video'}
+                    autoPlay
+                    loop
+                    muted
+                    playsInline
+                    preload="auto"
+                    disablePictureInPicture
+                    onCanPlay={() => setVideoReady(true)}
+                    className={`absolute inset-0 w-full h-full object-cover z-0 transition-opacity duration-700 ${videoReady ? 'opacity-100' : 'opacity-0'
+                        }`}
+                >
                     <source src={pageInfo.videoFile} />
-                ) : (
-                    <>
-                        <source src="/videos/bg.webm" type="video/webm" />
-                        <source src="/videos/bg.MOV" type="video/mp4" />
-                    </>
-                )}
-            </video>
+                </video>
+            )}
+
             {/* Overlay */}
             <span className="absolute inset-0 bg-black/50 z-10"></span>
+
             {/* Content */}
             <section className="relative z-20 flex flex-col items-center justify-center h-screen text-center text-white px-4 font-anton">
                 <h1 className='text-3xl sm:text-4xl md:text-6xl lg:text-[5rem] leading-tight'>

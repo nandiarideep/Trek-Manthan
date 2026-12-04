@@ -7,7 +7,7 @@ import toast, { Toaster } from 'react-hot-toast';
 import { useRouter } from 'next/navigation';
 import { FaArrowAltCircleLeft, FaTimes, FaEdit, FaTrash } from 'react-icons/fa';
 import { RiResetRightFill } from 'react-icons/ri';
-import { fetchDestinations } from '@/lib/features/destinations/destinationsSlice';
+import { fetchDestinations, deleteDestination } from '@/lib/features/destinations/destinationsSlice';
 
 const MAX_IMAGES = 5;
 const MAX_IMAGE_SIZE = 10 * 1024 * 1024;
@@ -133,9 +133,8 @@ const Page = () => {
 
     const confirmDelete = async (dest) => {
         try {
-            await axios.delete('/api/destinations', { params: { id: dest._id } });
+            await dispatch(deleteDestination(dest._id)).unwrap();
             if (editingId === dest._id) resetForm();
-            await dispatch(fetchDestinations()).unwrap();
             toast.success('Destination deleted');
         } catch (error) {
             toast.error(error.response?.data?.message || 'Failed to delete destination');

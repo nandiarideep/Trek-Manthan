@@ -8,6 +8,7 @@ import { RiResetRightFill } from "react-icons/ri";
 import { FaPlus, FaTimes } from 'react-icons/fa';
 import CityModal from '../../components/modals/CityModal';
 import TripTypesModal from '../../components/modals/TripTypesModal';
+import BudgetModal from '../../components/modals/BudgetModal';
 
 const Page = () => {
   const router = useRouter();
@@ -34,8 +35,12 @@ const Page = () => {
   const [tripTypes, setTripTypes] = useState([]);
   const [tripTypesLoading, setTripTypesLoading] = useState(true);
   const [tripTypesModalOpen, setTripTypesModalOpen] = useState(false);
+  const [budget, setBudget] = useState([]);
+  const [budgetLoading, setBudgetLoading] = useState(true);
+  const [budgetModalOpen, setBudgetModalOpen] = useState(false);
   const [savedVideoUrl, setSavedVideoUrl] = useState('');
 
+  // Get Api's
   const fetchCities = useCallback(async () => {
     setCitiesLoading(true);
     try {
@@ -57,6 +62,18 @@ const Page = () => {
       toast.error(error.response?.data?.message || 'Failed to load trip types');
     } finally {
       setTripTypesLoading(false);
+    }
+  }, []);
+
+  const fetchBudget = useCallback(async () => {
+    setBudgetLoading(true);
+    try {
+      const { data } = await axios.get('/api/budget');
+      setBudget(data);
+    } catch (error) {
+      toast.error(error.response?.data?.message || 'Failed to load budget');
+    } finally {
+      setBudgetLoading(false);
     }
   }, []);
 
@@ -82,8 +99,9 @@ const Page = () => {
 
     fetchCities();
     fetchTripTypes();
+    fetchBudget();
     fetchData();
-  }, [fetchCities, fetchTripTypes]);
+  }, [fetchCities, fetchTripTypes, fetchBudget]);
 
   // Handle input change
   const handleChange = (e) => {
@@ -145,6 +163,15 @@ const Page = () => {
       tripTypes: prev.tripTypes.includes(tripTypeName)
         ? prev.tripTypes.filter((name) => name !== tripTypeName)
         : [...prev.tripTypes, tripTypeName],
+    }));
+  };
+
+  const handleBudgetChange = (budgetAmount) => {
+    setFormData((prev) => ({
+      ...prev,
+      budget: prev.budget.includes(budgetAmount)
+        ? prev.budget.filter((amount) => amount !== budgetAmount)
+        : [...prev.budget, budgetAmount],
     }));
   };
 
@@ -442,7 +469,7 @@ const Page = () => {
               required
             />
           </div>
-          
+
           {/* Trip Types */}
           <div className='flex flex-col gap-2 relative rounded-b-lg rounded-tr-lg border border-gray-300 p-3 pt-4'>
             <label className='font-semibold text-white absolute bg-[#2D5F51] px-2 -top-6 left-[-1px] rounded-t-lg'>
@@ -502,8 +529,67 @@ const Page = () => {
             onToggle={handleTripTypeChange}
             onChanged={fetchTripTypes}
           />
-        </div>
 
+          {/* Budget */}
+          <div className='flex flex-col gap-2 relative rounded-b-lg rounded-tr-lg border border-gray-300 p-3 pt-4'>
+            <label className='font-semibold text-white absolute bg-[#2D5F51] px-2 -top-6 left-[-1px] rounded-t-lg'>
+              Budget
+            </label>
+
+            {budgetLoading ? (
+              <p className='text-sm text-gray-600'>Loading budget...</p>
+            ) : (
+              <div className='flex gap-2 '>
+                <div className='flex flex-wrap items-center gap-2'>
+                  {formData.budget.map((amount) => (
+                    <span
+                      key={amount}
+                      className='flex items-center gap-1.5 rounded-full bg-[#2D5F51] px-3 py-1 text-sm font-semibold text-white'
+                    >
+                      {amount}
+                      <button
+                        type='button'
+                        onClick={() => handleBudgetChange(amount)}
+                        aria-label={`Remove ${amount}`}
+                        className='cursor-pointer hover:text-red-200'
+                      >
+                        <FaTimes size={10} />
+                      </button>
+                    </span>
+                  ))}
+
+                  {formData.budget.length === 0 && (
+                    <span className='text-sm text-gray-500'>No budget items selected</span>
+                  )}
+                </div>
+
+                <button
+                  type='button'
+                  onClick={() => setBudgetModalOpen(true)}
+                  aria-label='Manage budget'
+                  className='flex h-6 w-6 items-center justify-center rounded-full border-2 border-dashed border-[#2D5F51] text-[#2D5F51] hover:bg-[#2D5F51] hover:text-white transition duration-200 cursor-pointer'
+                >
+                  <FaPlus size={12} />
+                </button>
+
+              </div>
+            )}
+
+            <span className='text-sm text-gray-600' aria-live='polite'>
+              {formData.budget.length} selected
+            </span>
+          </div>
+
+          {/* Modal Component */}
+          <BudgetModal
+            open={budgetModalOpen}
+            onClose={() => setBudgetModalOpen(false)}
+            budget={budget}
+            selected={formData.budget}
+            onToggle={handleBudgetChange}
+            onChanged={fetchBudget}
+          />
+        </div>
 
         {/* Buttons */}
         <section className='flex gap-4 mt-2 font-semibold'>

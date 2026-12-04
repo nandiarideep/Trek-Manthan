@@ -31,90 +31,71 @@ export async function GET(request) {
   const { searchParams } = new URL(request.url);
   const videoId = searchParams.get('video');
 
-  // --- Stream video ---
+  // --- Stream video (with range support) ---
   if (videoId) {
+    if (!mongoose.isValidObjectId(videoId)) {
+      return NextResponse.json({ message: 'Invalid video id' }, { status: 400 });
+    }
+
     try {
-      await ensureGridFSIndexes();
       const _id = new mongoose.Types.ObjectId(videoId);
       const bucket = getBucket();
 
-      const files = await bucket.find({ _id }).toArray();
-      if (!files.length) {
+      const [file] = await bucket.find({ _id }).toArray();
+      if (!file) {
         return NextResponse.json({ message: 'Video not found' }, { status: 404 });
       }
 
-      const file = files[0];
-      const headers = new Headers({
-        'Accept-Ranges': 'bytes',
+      const total = file.length;
+      const headers = {
         'Content-Type': file.metadata?.contentType || 'video/mp4',
+        'Accept-Ranges': 'bytes',
         'Cache-Control': 'public, max-age=31536000, immutable',
-      });
+      };
+
       const range = request.headers.get('range');
-      let start = 0;
-      let end = file.length - 1;
-      let status = 200;
 
-      if (range) {
-        const match = /^bytes=(\d*)-(\d*)$/.exec(range);
-        if (!match || (!match[1] && !match[2])) {
-          return new Response(null, {
-            status: 416,
-            headers: { 'Content-Range': `bytes */${file.length}` },
-          });
-        }
-
-        if (!match[1]) {
-          const suffixLength = Number(match[2]);
-          if (!Number.isSafeInteger(suffixLength) || suffixLength <= 0) {
-            return new Response(null, {
-              status: 416,
-              headers: { 'Content-Range': `bytes */${file.length}` },
-            });
-          }
-          start = Math.max(file.length - suffixLength, 0);
-        } else {
-          start = Number(match[1]);
-          if (match[2]) end = Math.min(Number(match[2]), end);
-        }
-
-        if (start > end || start >= file.length) {
-          return new Response(null, {
-            status: 416,
-            headers: { 'Content-Range': `bytes */${file.length}` },
-          });
-        }
-
-        status = 206;
-        headers.set('Content-Range', `bytes ${start}-${end}/${file.length}`);
+      // No Range header: send the whole file
+      if (!range) {
+        return new NextResponse(Readable.toWeb(bucket.openDownloadStream(_id)), {
+          headers: { ...headers, 'Content-Length': String(total) },
+        });
       }
 
-      headers.set('Content-Length', String(end - start + 1));
-      const downloadStream = bucket.openDownloadStream(_id, { start, end: end + 1 });
-      const iterator = downloadStream[Symbol.asyncIterator]();
-      let cancelled = false;
-      const responseStream = new ReadableStream({
-        async pull(controller) {
-          try {
-            const { value, done } = await iterator.next();
-            if (cancelled) return;
-            if (done) {
-              controller.close();
-            } else {
-              controller.enqueue(value);
-            }
-          } catch (error) {
-            if (!cancelled) controller.error(error);
-          }
-        },
-        cancel() {
-          cancelled = true;
-          downloadStream.destroy();
+      // Parse "bytes=start-end", "bytes=start-" or "bytes=-suffix"
+      const match = /^bytes=(\d*)-(\d*)$/.exec(range);
+      let start;
+      let end;
+
+      if (match && match[1] === '' && match[2] !== '') {
+        start = Math.max(total - parseInt(match[2], 10), 0);
+        end = total - 1;
+      } else if (match && match[1] !== '') {
+        start = parseInt(match[1], 10);
+        end = match[2] ? Math.min(parseInt(match[2], 10), total - 1) : total - 1;
+      }
+
+      if (start === undefined || start > end || start >= total) {
+        return new NextResponse(null, {
+          status: 416,
+          headers: { 'Content-Range': `bytes */${total}` },
+        });
+      }
+
+      // GridFS `end` is exclusive, so add 1
+      const stream = bucket.openDownloadStream(_id, { start, end: end + 1 });
+
+      return new NextResponse(Readable.toWeb(stream), {
+        status: 206,
+        headers: {
+          ...headers,
+          'Content-Range': `bytes ${start}-${end}/${total}`,
+          'Content-Length': String(end - start + 1),
         },
       });
-      return new Response(responseStream, { status, headers });
     } catch (error) {
       console.error('Failed to stream video:', error);
-      return NextResponse.json({ message: 'Invalid video id' }, { status: 400 });
+      return NextResponse.json({ message: 'Failed to load video' }, { status: 500 });
     }
   }
 
@@ -143,7 +124,7 @@ export async function POST(request) {
       }
 
       const bucket = getBucket();
-  await ensureGridFSIndexes();
+      await ensureGridFSIndexes();
       const uploadStream = bucket.openUploadStream(video.name, {
         metadata: { contentType: video.type || 'application/octet-stream' },
       });
